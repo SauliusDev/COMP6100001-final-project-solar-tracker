@@ -1,0 +1,7 @@
+/project/
+.DS_Store
+.pio/
+.vscode/
+.env
+.env.*
+secrets.h
