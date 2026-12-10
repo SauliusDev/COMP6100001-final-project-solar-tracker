@@ -1,0 +1,54 @@
+@import "tailwindcss";
+
+@theme {
+  --color-background: #09090b;
+  --color-foreground: #fafafa;
+  --color-card: #111113;
+  --color-card-foreground: #fafafa;
+  --color-border: #303036;
+  --color-muted: #202025;
+  --color-muted-foreground: #a4a4af;
+  --color-voltage: #60a5fa;
+}
+
+:root { color-scheme: dark; -webkit-text-size-adjust: 100%; }
+button { touch-action: manipulation; user-select: none; }
+body {
+  @apply bg-background text-foreground antialiased;
+  font-variant-numeric: tabular-nums;
+}
+::selection { background: #254b81; color: white; }
+
+meter { display: block; width: 100%; height: 6px; appearance: none; }
+meter::-webkit-meter-bar { background: var(--color-muted); border: 0; border-radius: 4px; }
+meter::-webkit-meter-optimum-value { background: #81818e; border-radius: 4px; }
+meter::-moz-meter-bar { background: #81818e; border-radius: 4px; }
+
+.angle-slider {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 36px;
+  cursor: pointer;
+  background: transparent;
+  border-radius: 4px;
+  --track: linear-gradient(to right, var(--color-voltage) var(--angle-fill), var(--color-border) var(--angle-fill));
+}
+.angle-slider:focus-visible { outline: 2px solid var(--color-voltage); outline-offset: 2px; }
+.angle-slider::-webkit-slider-runnable-track { height: 5px; border-radius: 99px; background: var(--track); }
+.angle-slider::-moz-range-track { height: 5px; border-radius: 99px; background: var(--track); }
+.angle-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: -5.5px;
+  border-radius: 50%;
+  background: var(--color-foreground);
+}
+.angle-slider::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--color-foreground);
+}

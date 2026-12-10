@@ -1,0 +1,36 @@
+{
+  "expo": {
+    "name": "Solar Tracker",
+    "slug": "solar-tracker",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/solar-launcher-icon.png",
+    "userInterfaceStyle": "dark",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.sauliusdev.solartracker"
+    },
+    "android": {
+      "package": "com.sauliusdev.solartracker",
+      "adaptiveIcon": {
+        "backgroundColor": "#000000",
+        "foregroundImage": "./assets/solar-adaptive-icon.png",
+        "monochromeImage": "./assets/solar-adaptive-icon.png"
+      },
+      "predictiveBackGestureEnabled": true
+    },
+    "web": {
+      "favicon": "./assets/solar-favicon.png"
+    },
+    "plugins": [
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ]
+    ]
+  }
+}

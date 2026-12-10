@@ -1,0 +1,56 @@
+plugins {
+    id 'com.android.application' version '9.2.1'
+}
+
+def webProject = layout.projectDirectory.dir('../web')
+def webAssets = layout.buildDirectory.dir('generated/dashboard')
+def launcherResources = layout.buildDirectory.dir('generated/launcher')
+
+tasks.register('bundleDashboard', Exec) {
+    workingDir webProject.asFile
+    inputs.dir webProject.dir('src')
+    inputs.files webProject.file('index.html'), webProject.file('vite.config.js'),
+        webProject.file('package.json'), webProject.file('package-lock.json'),
+        '../mobile/telemetry.ts', '../mobile/assets/solar-favicon.png', '../mobile/assets/solar-panel-mark.png'
+    outputs.dir webAssets
+    commandLine 'npm', 'run', 'build', '--', '--mode', 'android', '--emptyOutDir',
+        '--outDir', webAssets.get().asFile.absolutePath
+}
+
+tasks.register('copyLauncher', Sync) {
+    from('../mobile/assets/solar-adaptive-icon.png') {
+        rename { 'solar_tracker_mark.png' }
+    }
+    into launcherResources.map { it.dir('drawable-nodpi') }
+}
+
+android {
+    namespace 'com.sauliusdev.solartracker.dashboard'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'com.sauliusdev.solartracker.dashboard'
+        minSdk 30
+        targetSdk 35
+        versionCode 1
+        versionName '1.0'
+    }
+
+    sourceSets {
+        main {
+            assets.srcDir(webAssets.get().asFile)
+            res.srcDir(launcherResources.get().asFile)
+        }
+    }
+
+    buildTypes {
+        // Local signing for the classroom sideload, without enabling WebView debugging.
+        release {
+            signingConfig signingConfigs.debug
+        }
+    }
+}
+
+tasks.named('preBuild') {
+    dependsOn 'bundleDashboard', 'copyLauncher'
+}
