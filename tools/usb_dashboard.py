@@ -4,15 +4,17 @@
 import argparse
 import json
 import logging
+import sqlite3
 from collections import deque
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from mimetypes import guess_type
 from pathlib import Path
 from threading import Event, Lock, Thread
-from time import monotonic
+from time import monotonic, time
 
 import serial
+from telemetry_history import TelemetryHistory
 
 COMMANDS = {
     "manual": b"h", "solar": b"a", "stop": b"s",
@@ -25,6 +27,8 @@ MOUNTED_TILT_MIN = 62
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", required=True, help="Uno serial port")
+    parser.add_argument("--database", type=Path, default=Path.home() / ".solar-tracker/telemetry.sqlite3",
+                        help="SQLite file for live USB readings")
     args = parser.parse_args()
 
     root = Path(__file__).resolve().parents[1]
@@ -47,6 +51,7 @@ def main():
     events_lock = Lock()
     events = deque(maxlen=60)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+    history = TelemetryHistory(args.database)
 
     def record(message):
         with events_lock:
@@ -57,6 +62,7 @@ def main():
         nonlocal latest, connection
         waiting = True
         last_error = None
+        last_saved_at = None
         while not stopped.is_set():
             try:
                 with serial.Serial(args.port, 115200, timeout=0.5, write_timeout=0.25, exclusive=True) as board:
@@ -93,7 +99,7 @@ def main():
                                     record("Ignored incomplete directional tilt telemetry.")
                                     previous_state = None
                                 continue
-                            latest = (monotonic(), {
+                            sample = {
                                 "online": True, "source": "usb", "ldr": frame["ldr"],
                                 "ldr_corner_pins": frame.get("ldr_corner_pins"),
                                 "pan_target_deg": frame["pan"], "tilt_target_deg": frame["tilt"],
@@ -112,7 +118,15 @@ def main():
                                 "motion_stop_reason": frame.get("motion_stop_reason"),
                                 **{key: frame[key] if frame["ina_ok"] else None
                                    for key in ("voltage_v", "current_ma", "power_mw")},
-                            })
+                            }
+                            latest = (monotonic(), sample)
+                            sampled_at = int(time())
+                            if sampled_at != last_saved_at:
+                                last_saved_at = sampled_at
+                                try:
+                                    history.record(sampled_at, sample)
+                                except sqlite3.Error:
+                                    logging.exception("Could not save telemetry history.")
                             if waiting:
                                 record("Uno telemetry received.")
                                 waiting = False
@@ -225,6 +239,13 @@ def main():
                 else:
                     status = 503
                     data = {"online": False, "reason": "telemetry_stale" if sample else "waiting_for_uno"}
+                content_type, body = "application/json", json.dumps(data).encode()
+            elif self.path == "/api/history":
+                try:
+                    status, data = 200, {"voltage_v": history.recent_voltages()}
+                except sqlite3.Error:
+                    logging.exception("Could not read telemetry history.")
+                    status, data = 503, {"reason": "history_unavailable"}
                 content_type, body = "application/json", json.dumps(data).encode()
             else:
                 self.send_error(404)

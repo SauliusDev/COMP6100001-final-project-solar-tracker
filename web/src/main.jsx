@@ -37,20 +37,27 @@ function useTelemetry(demo) {
     let active = true;
     let timer;
     let controller;
-    let lastVoltageAt = -Infinity;
+    let historyController;
+    let historyTimer;
 
     function update(sample, status) {
       if (!active) return;
       setReading({ sample, status });
-      if (!Number.isFinite(sample?.voltage_v)) {
-        lastVoltageAt = -Infinity;
-        setHistory(previous => previous.length ? [] : previous);
-        return;
-      }
-      const now = performance.now();
-      if (now - lastVoltageAt >= 1000) {
-        lastVoltageAt = now;
-        setHistory(previous => [...previous.slice(-29), sample.voltage_v]);
+    }
+
+    async function refreshHistory() {
+      historyController = new AbortController();
+      const timeout = setTimeout(() => historyController.abort(), 1500);
+      try {
+        const response = await fetch('/api/history', { cache: 'no-store', signal: historyController.signal });
+        if (!response.ok) return;
+        const data = await response.json();
+        if (active && Array.isArray(data.voltage_v)) setHistory(data.voltage_v.filter(Number.isFinite));
+      } catch {
+        // Keep the displayed history if the database is temporarily unavailable.
+      } finally {
+        clearTimeout(timeout);
+        if (active) historyTimer = setTimeout(refreshHistory, 1000);
       }
     }
 
@@ -78,10 +85,13 @@ function useTelemetry(demo) {
       }
     }
     poll();
+    refreshHistory();
     return () => {
       active = false;
       clearTimeout(timer);
+      clearTimeout(historyTimer);
       controller?.abort();
+      historyController?.abort();
     };
   }, [demo]);
   return { ...reading, history };
@@ -91,7 +101,7 @@ function format(value, unit, digits = 0) {
   return Number.isFinite(value) ? `${value.toFixed(digits)}${unit}` : '—';
 }
 
-function VoltageChart({ history }) {
+function VoltageChart({ history, demo }) {
   const low = Math.max(0, Math.min(...history) - 0.2);
   const high = Math.max(low + 0.5, Math.max(...history) + 0.2);
   const points = history.map((value, index) => {
@@ -118,7 +128,7 @@ function VoltageChart({ history }) {
         {!last && <p className="absolute inset-0 grid place-items-center text-sm text-muted-foreground">Waiting for voltage readings</p>}
       </div>
       <figcaption className="mt-2 flex justify-between gap-3 pl-14 text-xs text-muted-foreground">
-        <span>30-sample window</span><span>Latest</span>
+        <span>{demo ? '30 simulated samples' : 'Last 30 saved readings'}</span><span>Latest</span>
       </figcaption>
     </figure>
   );
@@ -357,7 +367,7 @@ function Dashboard({ demo }) {
           </>}
         </dl>
         {sample?.ina_ok === false && <p className="mt-3 text-xs text-amber-200">INA219 not detected.</p>}
-        <VoltageChart history={history} />
+        <VoltageChart history={history} demo={demo} />
       </Card>
 
       <div className="mt-3 grid gap-3">

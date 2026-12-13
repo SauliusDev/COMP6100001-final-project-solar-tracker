@@ -1,6 +1,7 @@
 package com.sauliusdev.solartracker.dashboard;
 
 import android.app.Activity;
+import android.database.sqlite.SQLiteException;
 import android.graphics.Color;
 import android.graphics.Insets;
 import android.net.ConnectivityManager;
@@ -8,6 +9,7 @@ import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.Bundle;
+import android.util.Log;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.webkit.WebResourceRequest;
@@ -15,6 +17,9 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+
+import org.json.JSONException;
+import org.json.JSONObject;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -31,10 +36,12 @@ public final class DashboardActivity extends Activity {
     private static final String TELEMETRY_PATH = "/api/telemetry";
     private static final String ESP32_URL = "http://192.168.4.1" + TELEMETRY_PATH;
     private WebView webView;
+    private TelemetryHistory history;
 
     @Override
     public void onCreate(Bundle state) {
         super.onCreate(state);
+        history = TelemetryHistory.get(this);
         getWindow().setDecorFitsSystemWindows(false);
         int background = Color.rgb(9, 9, 11);
         FrameLayout content = new FrameLayout(this);
@@ -88,11 +95,23 @@ public final class DashboardActivity extends Activity {
 
             String path = url.getEncodedPath();
             if (TELEMETRY_PATH.equals(path)) return readTelemetry();
+            if ("/api/history".equals(path)) return readHistory();
             if ("/index.html".equals(path)) return asset("index.html", "text/html", "UTF-8");
             if (path == null || !path.matches("/assets/[\\w.-]+\\.(js|css|png)")) return missing();
             if (path.endsWith(".js")) return asset(path.substring(1), "text/javascript", "UTF-8");
             if (path.endsWith(".css")) return asset(path.substring(1), "text/css", "UTF-8");
             return asset(path.substring(1), "image/png", null);
+        }
+    }
+
+    private WebResourceResponse readHistory() {
+        try {
+            String json = new JSONObject().put("voltage_v", history.recentVoltages()).toString();
+            return response("application/json", 200, "OK", json.getBytes(StandardCharsets.UTF_8));
+        } catch (SQLiteException | JSONException e) {
+            Log.w("SolarTracker", "Could not read saved telemetry", e);
+            return response("application/json", 503, "Unavailable",
+                "{\"reason\":\"history_unavailable\"}".getBytes(StandardCharsets.UTF_8));
         }
     }
 
@@ -133,7 +152,16 @@ public final class DashboardActivity extends Activity {
                             body.write(buffer, 0, count);
                         }
                         if (body.size() <= 8192) {
-                            return response("application/json", status, status == 200 ? "OK" : "Unavailable", body.toByteArray());
+                            byte[] bytes = body.toByteArray();
+                            if (status == 200) {
+                                try {
+                                    history.record(new JSONObject(new String(bytes, StandardCharsets.UTF_8)),
+                                        System.currentTimeMillis() / 1000);
+                                } catch (SQLiteException | JSONException e) {
+                                    Log.w("SolarTracker", "Could not save telemetry", e);
+                                }
+                            }
+                            return response("application/json", status, status == 200 ? "OK" : "Unavailable", bytes);
                         }
                     }
                 }

@@ -113,6 +113,20 @@ If `web/dist` is missing, the
 server falls back to the embedded dashboard. The ESP32 is only needed for
 testing the wireless link.
 
+### SQLite telemetry history
+
+The Mac USB server stores up to one live sample per second in
+`~/.solar-tracker/telemetry.sqlite3`. Use `--database PATH` to choose a different
+file. The standalone Android app uses a separate SQLite database in its private
+storage and records while Live is open. Each row has a Unix timestamp, voltage,
+and the telemetry payload received by that device. As new samples arrive, rows
+older than one hour are removed.
+
+Both dashboards use `/api/history` to show the last 30 recorded voltages, oldest
+first. The chart can display those readings when the connection is down. Demo
+uses simulated readings in memory and does not write to SQLite. The databases
+do not sync.
+
 In **Panel orientation**, drag the 3D view to orbit the camera without moving
 the servos. The model uses commanded angles and an approximate tilt reference:
 a 56° servo command represents a sky-facing panel about 20° from horizontal.
